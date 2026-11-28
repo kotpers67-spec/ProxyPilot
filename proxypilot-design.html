@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ProxyPilot — Tactile Bento Design</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Consolas', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.45); }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#121316] dark:text-slate-100 transition-colors duration-200 p-4 md:p-6 antialiased selection:bg-indigo-500/30">
+
+  <!-- Toast notification -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-indigo-600 text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg shadow-indigo-600/25 flex items-center gap-2">
+    <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
+    <span id="toast-text">Готово</span>
+  </div>
+
+  <div class="max-w-7xl mx-auto space-y-4">
+
+    <!-- TOP BENTO BAR -->
+    <header class="rounded-2xl bg-white dark:bg-[#191B20] border border-slate-200 dark:border-white/10 p-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-600/30 shrink-0">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base font-bold tracking-tight truncate">ProxyPilot</h1>
+            <span id="daemon-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              Rust-демон активен (PID 24052)
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+            Порты: 10885, 10881 · Активных: 4 · Через прокси: 128 · Напрямую (Fallback): 3
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <!-- Mode switch -->
+        <div class="flex items-center bg-slate-100 dark:bg-[#121316] p-1 rounded-xl border border-slate-200 dark:border-white/10">
+          <button id="mode-smart" onclick="setMode('smart')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all bg-indigo-600 text-white shadow-sm">
+            Smart Proxy + Ярлыки
+          </button>
+          <button id="mode-tun" onclick="setMode('tun')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+            TUN (UAC)
+          </button>
+        </div>
+
+        <!-- Direct Fallback toggle -->
+        <button id="fallback-btn" onclick="toggleFallback()" class="px-3 py-2 rounded-xl text-xs font-medium border transition-all flex items-center gap-1.5 bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>
+          <span id="fallback-text">Direct Fallback: ВКЛ</span>
+        </button>
+
+        <!-- Stop/Start Daemon -->
+        <button id="daemon-btn" onclick="toggleDaemon()" class="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="5" y="5" rx="2"/></svg>
+          Остановить
+        </button>
+
+        <!-- Theme switch -->
+        <button onclick="toggleTheme()" class="p-2 rounded-xl bg-slate-100 dark:bg-[#121316] border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-indigo-500/50 transition-colors" title="Переключить тему Dark / Light">
+          <svg id="icon-sun" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg id="icon-moon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- BENTO GRID -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+      <!-- LEFT: Proxy Failover Chain (7 cols) -->
+      <section class="lg:col-span-7 rounded-2xl bg-white dark:bg-[#191B20] border border-slate-200 dark:border-white/10 p-5 shadow-sm flex flex-col gap-4">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <svg class="w-4 h-4 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg>
+            <h2 class="text-sm font-semibold">Цепочка прокси и резервирование (Failover)</h2>
+          </div>
+          <span class="text-xs text-slate-500 dark:text-slate-400">Таймаут переключения: 2500 мс</span>
+        </div>
+
+        <!-- Visual Pipeline -->
+        <div id="pipeline" class="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-slate-50 dark:bg-[#121316] border border-slate-200 dark:border-white/5"></div>
+
+        <!-- Proxy List -->
+        <div id="proxy-list" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+
+        <!-- Add Proxy Form -->
+        <form onsubmit="addProxy(event)" class="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-2 border-t border-slate-200 dark:border-white/10">
+          <input id="p-name" placeholder="Название (напр. Резерв EU)" class="col-span-2 px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-[#121316] border border-slate-200 dark:border-white/10 outline-none focus:border-indigo-500" />
+          <select id="p-proto" class="px-2.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-[#121316] border border-slate-200 dark:border-white/10 outline-none focus:border-indigo-500">
+            <option value="socks5">SOCKS5</option>
+            <option value="http">HTTP</option>
+          </select>
+          <input id="p-host" placeholder="IP или хост" required class="col-span-2 px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-[#121316] border border-slate-200 dark:border-white/10 outline-none focus:border-indigo-500" />
+          <input id="p-port" value="1080" placeholder="Порт" required class="px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-[#121316] border border-slate-200 dark:border-white/10 outline-none focus:border-indigo-500 tabular-nums" />
+          <input id="p-user" placeholder="Логин (опц.)" class="col-span-2 px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-[#121316] border border-slate-200 dark:border-white/10 outline-none focus:border-indigo-500" />
+          <input id="p-pass" type="password" placeholder="Пароль (опц.)" class="col-span-2 px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-[#121316] border border-slate-200 dark:border-white/10 outline-none focus:border-indigo-500" />
+          <button type="submit" class="col-span-2 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center gap-1.5 transition-colors">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            Добавить прокси
+          </button>
+        </form>
+      </section>
+
+      <!-- RIGHT: Live Traffic Log (5 cols) -->
+      <section class="lg:col-span-5 rounded-2xl bg-white dark:bg-[#191B20] border border-slate-200 dark:border-white/10 p-5 shadow-sm flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+            <h2 class="text-sm font-semibold">Живой поток трафика</h2>
+          </div>
+          <span id="log-count" class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">5 событий</span>
+        </div>
+
+        <div id="traffic-logs" class="flex-1 min-h-[260px] max-h-[340px] overflow-y-auto space-y-1.5 pr-1 font-mono text-[11px]"></div>
+      </section>
+
+      <!-- BOTTOM LEFT: Apps & Shortcuts (6 cols) -->
+      <section class="lg:col-span-6 rounded-2xl bg-white dark:bg-[#191B20] border border-slate-200 dark:border-white/10 p-5 shadow-sm flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/></svg>
+            <h2 class="text-sm font-semibold">Приложения и готовые ярлыки (.lnk)</h2>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="showToast('Рабочий стол просканирован')" class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-[#121316] border border-slate-200 dark:border-white/10 hover:border-indigo-500/50 flex items-center gap-1.5">
+              Сканировать
+            </button>
+            <button onclick="showToast('Открыт выбор .exe / .lnk')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1.5">
+              Добавить .exe / .lnk
+            </button>
+          </div>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400">
+          Нажмите «Обернуть ярлык», чтобы запускать программу с рабочего стола как обычно — ярлык сам поднимет скрытый Rust-демон.
+        </p>
+        <div id="shortcuts-list" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+      </section>
+
+      <!-- BOTTOM RIGHT: Sites & Presets (6 cols) -->
+      <section class="lg:col-span-6 rounded-2xl bg-white dark:bg-[#191B20] border border-slate-200 dark:border-white/10 p-5 shadow-sm flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+            <h2 class="text-sm font-semibold">Сайты и сервисы (все поддомены)</h2>
+          </div>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400 font-mono">PAC: http://127.0.0.1:10885/proxy.pac</span>
+        </div>
+
+        <div id="presets" class="flex flex-wrap gap-1.5"></div>
+
+        <form onsubmit="addDomain(event)" class="flex gap-2">
+          <input id="d-domain" placeholder="Домен или URL (напр. virustotal.com)" required class="flex-1 px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-[#121316] border border-slate-200 dark:border-white/10 outline-none focus:border-indigo-500" />
+          <input id="d-service" placeholder="Сервис (опц.)" class="w-32 px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-[#121316] border border-slate-200 dark:border-white/10 outline-none focus:border-indigo-500" />
+          <button type="submit" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">Добавить</button>
+        </form>
+
+        <div id="domains-list" class="space-y-1.5 max-h-52 overflow-y-auto pr-1"></div>
+      </section>
+
+    </div>
+  </div>
+
+  <script>
+    let directFallback = true;
+    let daemonRunning = true;
+
+    const proxies = [
+      { id: 1, name: "Основной SOCKS5", proto: "socks5", host: "72.56.103.114", port: 48471, user: "proxy_user", enabled: true, ping: "88 мс" },
+      { id: 2, name: "Резервный EU HTTP", proto: "http", host: "185.22.14.90", port: 8080, user: "backup_user", enabled: true, ping: "112 мс" }
+    ];
+
+    const shortcuts = [
+      { name: "Discord", target: "C:\\Users\\kotpe\\AppData\\Local\\Discord\\app-1.0.9267\\Discord.exe", wrapped: true },
+      { name: "Telegram", target: "C:\\Users\\kotpe\\AppData\\Roaming\\Telegram Desktop\\Telegram.exe", wrapped: true },
+      { name: "Gemini", target: "C:\\Users\\kotpe\\AppData\\Local\\Google\\Gemini\\app-1.18.0\\Gemini.exe", wrapped: true },
+      { name: "Google Chrome", target: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", wrapped: false }
+    ];
+
+    const domains = [
+      { domain: "discord.com", service: "Discord", enabled: true },
+      { domain: "telegram.org", service: "Telegram", enabled: true },
+      { domain: "gemini.google.com", service: "Gemini AI", enabled: true },
+      { domain: "virustotal.com", service: "VirusTotal", enabled: true },
+      { domain: "render.com", service: "Render", enabled: true }
+    ];
+
+    const presets = ["Discord", "Telegram", "Gemini AI", "VirusTotal", "Render", "YouTube", "ChatGPT"];
+
+    const logs = [
+      { ts: "22:44:58", route: "PROXY", target: "www.virustotal.com:443", detail: "Основной SOCKS5" },
+      { ts: "22:44:55", route: "PROXY", target: "gateway.discord.gg:443", detail: "Основной SOCKS5" },
+      { ts: "22:44:49", route: "BACKUP_PROXY", target: "api.render.com:443", detail: "Резервный EU HTTP" },
+      { ts: "22:44:40", route: "FALLBACK_DIRECT", target: "gemini.google.com:443", detail: "Прямое соединение" },
+      { ts: "22:44:32", route: "PROXY", target: "web.telegram.org:443", detail: "Основной SOCKS5" }
+    ];
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      document.getElementById("toast-text").textContent = msg;
+      el.classList.remove("hidden");
+      setTimeout(() => el.classList.add("hidden"), 3000);
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle("dark");
+      document.getElementById("icon-sun").classList.toggle("hidden", !isDark);
+      document.getElementById("icon-moon").classList.toggle("hidden", isDark);
+    }
+
+    function setMode(m) {
+      const s = document.getElementById("mode-smart");
+      const t = document.getElementById("mode-tun");
+      if (m === "smart") {
+        s.className = "px-3 py-1.5 rounded-lg text-xs font-medium transition-all bg-indigo-600 text-white shadow-sm";
+        t.className = "px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 text-slate-600 dark:text-slate-400";
+        showToast("Режим: Smart Proxy + Ярлыки");
+      } else {
+        t.className = "px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm";
+        s.className = "px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-600 dark:text-slate-400";
+        showToast("Режим: TUN (глубокий перехват с UAC)");
+      }
+    }
+
+    function toggleFallback() {
+      directFallback = !directFallback;
+      const btn = document.getElementById("fallback-btn");
+      document.getElementById("fallback-text").textContent = `Direct Fallback: ${directFallback ? "ВКЛ" : "ВЫКЛ"}`;
+      btn.className = directFallback
+        ? "px-3 py-2 rounded-xl text-xs font-medium border transition-all flex items-center gap-1.5 bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
+        : "px-3 py-2 rounded-xl text-xs font-medium border transition-all flex items-center gap-1.5 bg-slate-100 dark:bg-[#121316] border-slate-200 dark:border-white/10 text-slate-500";
+      renderPipeline();
+    }
+
+    function toggleDaemon() {
+      daemonRunning = !daemonRunning;
+      const badge = document.getElementById("daemon-badge");
+      const btn = document.getElementById("daemon-btn");
+      if (daemonRunning) {
+        badge.className = "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400";
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Rust-демон активен (PID 24052)';
+        btn.className = "px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all bg-rose-500/15 text-rose-600 dark:text-rose-400";
+        btn.textContent = "Остановить";
+      } else {
+        badge.className = "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-rose-500/15 text-rose-600 dark:text-rose-400";
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Демон остановлен';
+        btn.className = "px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all bg-indigo-600 text-white";
+        btn.textContent = "Запустить";
+      }
+    }
+
+    function renderPipeline() {
+      const active = proxies.filter(p => p.enabled);
+      let html = active.map((p, idx) => `
+        <div class="flex items-center gap-2">
+          <div class="px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-xs font-medium text-indigo-600 dark:text-indigo-300">
+            ${idx === 0 ? "1. Основной" : `${idx + 1}. Резерв`}: ${p.name}
+          </div>
+          <span class="text-slate-400">→</span>
+        </div>
+      `).join("");
+      html += `<div class="px-2.5 py-1 rounded-lg text-xs font-medium border ${directFallback ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-600 dark:text-emerald-300" : "bg-rose-500/10 border-rose-500/20 text-rose-500"}">
+        ${directFallback ? "Напрямую (Direct Fallback)" : "Блокировка при отказе"}
+      </div>`;
+      document.getElementById("pipeline").innerHTML = html;
+    }
+
+    function renderProxies() {
+      document.getElementById("proxy-list").innerHTML = proxies.map((p, idx) => `
+        <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-[#121316] border border-slate-200 dark:border-white/10">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-indigo-500 tabular-nums">#${idx + 1}</span>
+              <span class="text-sm font-medium truncate">${p.name}</span>
+              <span class="text-[11px] uppercase px-1.5 py-0.5 rounded bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300">${p.proto}</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 tabular-nums truncate mt-0.5">${p.host}:${p.port} · ${p.user || "без пароля"}</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-xs px-2 py-0.5 rounded-md tabular-nums bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">${p.ping}</span>
+            <button onclick="moveProxy(${idx}, -1)" class="px-2 py-1 rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 text-xs">↑</button>
+            <button onclick="moveProxy(${idx}, 1)" class="px-2 py-1 rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 text-xs">↓</button>
+            <button onclick="toggleProxy(${idx})" class="px-2 py-1 rounded-lg text-xs font-medium ${p.enabled ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-slate-200 dark:bg-white/10 text-slate-500"}">${p.enabled ? "Вкл" : "Выкл"}</button>
+          </div>
+        </div>
+      `).join("");
+      renderPipeline();
+    }
+
+    function moveProxy(idx, dir) {
+      const t = idx + dir;
+      if (t < 0 || t >= proxies.length) return;
+      [proxies[idx], proxies[t]] = [proxies[t], proxies[idx]];
+      renderProxies();
+    }
+
+    function toggleProxy(idx) {
+      proxies[idx].enabled = !proxies[idx].enabled;
+      renderProxies();
+    }
+
+    function addProxy(e) {
+      e.preventDefault();
+      const name = document.getElementById("p-name").value.trim();
+      const proto = document.getElementById("p-proto").value;
+      const host = document.getElementById("p-host").value.trim();
+      const port = parseInt(document.getElementById("p-port").value, 10) || 1080;
+      const user = document.getElementById("p-user").value.trim();
+      proxies.push({ id: Date.now(), name: name || `${proto.toUpperCase()} ${host}`, proto, host, port, user, enabled: true, ping: "95 мс" });
+      e.target.reset();
+      renderProxies();
+      showToast("Прокси добавлен в цепочку");
+    }
+
+    function renderShortcuts() {
+      document.getElementById("shortcuts-list").innerHTML = shortcuts.map((sc, idx) => `
+        <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-[#121316] border border-slate-200 dark:border-white/10">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium truncate">${sc.name}</span>
+              ${sc.wrapped ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold">Через прокси</span>' : ""}
+            </div>
+            <p class="text-[11px] text-slate-400 truncate">${sc.target}</p>
+          </div>
+          <button onclick="toggleShortcut(${idx})" class="px-2.5 py-1.5 rounded-lg text-xs font-medium ${sc.wrapped ? "bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300" : "bg-indigo-600/15 text-indigo-600 dark:text-indigo-400"}">
+            ${sc.wrapped ? "Восстановить" : "Обернуть ярлык"}
+          </button>
+        </div>
+      `).join("");
+    }
+
+    function toggleShortcut(idx) {
+      shortcuts[idx].wrapped = !shortcuts[idx].wrapped;
+      renderShortcuts();
+      showToast(shortcuts[idx].wrapped ? `Ярлык ${shortcuts[idx].name} обёрнут` : `Ярлык ${shortcuts[idx].name} восстановлен`);
+    }
+
+    function renderDomains() {
+      document.getElementById("presets").innerHTML = presets.map(p => `
+        <button onclick="addPreset('${p}')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-[#121316] border border-slate-200 dark:border-white/10 hover:border-indigo-500/50 hover:text-indigo-500 transition-colors">+ ${p}</button>
+      `).join("");
+
+      document.getElementById("domains-list").innerHTML = domains.map((d, idx) => `
+        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#121316] border border-slate-200 dark:border-white/10">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-[11px] px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-medium shrink-0">${d.service}</span>
+            <span class="text-xs font-mono truncate">${d.domain}</span>
+          </div>
+          <button onclick="domains.splice(${idx}, 1); renderDomains()" class="text-xs text-slate-400 hover:text-rose-500 px-2">Удалить</button>
+        </div>
+      `).join("");
+    }
+
+    function addPreset(name) {
+      const slug = name.toLowerCase().replace(/[^a-z]/g, "") + ".com";
+      domains.unshift({ domain: slug, service: name, enabled: true });
+      renderDomains();
+      showToast(`Сервис ${name} добавлен`);
+    }
+
+    function addDomain(e) {
+      e.preventDefault();
+      const d = document.getElementById("d-domain").value.trim().toLowerCase();
+      const s = document.getElementById("d-service").value.trim() || d;
+      if (!d) return;
+      domains.unshift({ domain: d, service: s, enabled: true });
+      e.target.reset();
+      renderDomains();
+      showToast(`Сайт ${d} добавлен`);
+    }
+
+    function renderLogs() {
+      document.getElementById("traffic-logs").innerHTML = logs.map(l => `
+        <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#121316] border border-slate-200/70 dark:border-white/5">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-slate-400 tabular-nums shrink-0">${l.ts}</span>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+              l.route === "PROXY" ? "bg-indigo-500/20 text-indigo-500 dark:text-indigo-300" :
+              l.route === "BACKUP_PROXY" ? "bg-amber-500/20 text-amber-500" :
+              "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+            }">${l.route}</span>
+            <span class="truncate text-slate-700 dark:text-slate-200">${l.target}</span>
+          </div>
+          <span class="text-slate-400 truncate max-w-[120px] shrink-0">${l.detail}</span>
+        </div>
+      `).join("");
+    }
+
+    renderProxies();
+    renderShortcuts();
+    renderDomains();
+    renderLogs();
+  </script>
+</body>
+</html>

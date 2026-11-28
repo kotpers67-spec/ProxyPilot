@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/proxypilot-core",
+    "crates/proxypilot-daemon",
+    "src-tauri",
+    "setup-wizard/src-tauri",
+]
